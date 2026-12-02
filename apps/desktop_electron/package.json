@@ -1,0 +1,31 @@
+{
+  "name": "3dai-studio",
+  "productName": "3DAI Studio",
+  "version": "0.2.0",
+  "description": "3DAI - Advanced AI 3D Studio (Windows desktop shell, legacy-compatible Electron 22)",
+  "main": "main.js",
+  "author": "3DAI",
+  "license": "UNLICENSED",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis --x64 --ia32 --publish never"
+  },
+  "devDependencies": {
+    "electron": "22.3.27",
+    "electron-builder": "24.13.3"
+  },
+  "build": {
+    "appId": "com.threedai.studio",
+    "productName": "3DAI Studio",
+    "files": ["main.js", "app/**/*"],
+    "directories": { "output": "dist", "buildResources": "build" },
+    "win": { "target": ["nsis"], "icon": "build/icon.ico" },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "artifactName": "3DAI-Studio-Setup-${version}-${arch}.${ext}"
+    }
+  }
+}
