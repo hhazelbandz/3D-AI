@@ -46,12 +46,3 @@ npm run dev
 ```
 
 This repository is an executable starter and implementation specification, not a finished Meshy-equivalent product. Demo generation is explicitly labelled as demo, not AI. Read `CLAUDE.md` first.
-
-## Core toolkit (works today, no GUI needed)
-```
-cd core
-python -m threedai_core.cli inspect  ../samples/model.fbx
-python -m threedai_core.cli texture  ../samples/model.fbx out.glb [--reference ref.jpg --ref-blend 0.3] [--up-axis 0|1|2]
-python ../tests/test_core.py
-```
-Texturing is procedural per-vertex paint (no UVs required). It is NOT AI generation.

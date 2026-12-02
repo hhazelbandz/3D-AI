@@ -10,9 +10,3 @@
 8. Build modern web and Android clients against same API/project format.
 
 For each task report changed files, commands, tests, actual test results, untested OS versions and known limitations. No untested build may be reported as successful.
-
-## Progress log (2026-12-02)
-- Added `core/threedai_core`: pure-Python FBX reader, GLB writer, UV-less vertex-colour texturing, CLI (`python -m threedai_core.cli inspect|texture`).
-- Tests: `python tests/test_core.py` (unittest; no network deps).
-- NOT done: PySide2 shell changes (PySide2/FastAPI/pytest could not be installed in the build sandbox - no network), backend tests, any Windows 7/8 testing. M0/M1 remain open.
-- Texturing is procedural vertex paint. It is NOT AI generation and not UV image texturing.

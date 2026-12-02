@@ -1,0 +1,6 @@
+Get a real Windows .exe from GitHub (free, takes ~5 min):
+1. Upload everything in this folder to your 3DAI repo (branch main).
+2. GitHub > Actions > "Build installers" > Run workflow (or it runs on push).
+3. Open the finished run > Artifacts > 3DAI-Windows-Installer.
+   It contains 3DAI-Studio-Setup-<version>-x64.exe and -ia32.exe.
+The installed app is fully offline. Electron 22 is pinned for Windows 7/8.
