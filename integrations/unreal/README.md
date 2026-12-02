@@ -1,0 +1,1 @@
+Planned Unreal Editor plugin: authenticate, browse/download assets, import supported formats, map materials and show validation reports. Pin and test engine versions. Do not promise one-click perfect game readiness.

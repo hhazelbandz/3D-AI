@@ -1,0 +1,1 @@
+Provider-neutral worker adapter contract: capabilities, accepted inputs, output formats, immutable model version, hardware requirements, code/weight licenses, commercial-use status; validate, execute, cancel and collect outputs. Instantiate only inside isolated workers. Never silently route to paid APIs.

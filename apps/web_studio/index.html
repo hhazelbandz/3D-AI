@@ -1,0 +1,124 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>3DAI Studio</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><style>
+:root{--r:#d4142a;--r2:#ff3b4e;--bg:#0b0b0d;--p:#141416;--t:#e9e9ec;--m:#9a9aa3}
+*{box-sizing:border-box}body{margin:0;height:100vh;display:flex;flex-direction:column;background:var(--bg);color:var(--t);font:13px Segoe UI,Arial,sans-serif;
+background-image:repeating-linear-gradient(45deg,#0d0d0f 0 3px,#131316 3px 6px),repeating-linear-gradient(-45deg,transparent 0 3px,#0a0a0c 3px 6px)}
+header{display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:2px solid var(--r);box-shadow:0 2px 14px #d4142a66;background:#0a0a0c}
+.brand{font:900 24px Arial;letter-spacing:1px;background:linear-gradient(#fff,#8a8a92);-webkit-background-clip:text;color:transparent}.brand b{color:var(--r2);-webkit-text-fill-color:var(--r2)}
+nav{display:flex;gap:4px;flex:1;flex-wrap:wrap}nav button{flex:1;min-width:74px}
+button,select{background:linear-gradient(#26262b,#101012);color:var(--t);border:1px solid #3a3a42;border-radius:6px;padding:7px 10px;cursor:pointer;font:inherit}
+button:hover{border-color:var(--r)}button.on{border-color:var(--r2);background:linear-gradient(#7a0c18,#2a0508);box-shadow:0 0 10px #d4142a88}
+main{flex:1;display:grid;grid-template-columns:230px 1fr 250px;gap:6px;padding:6px;min-height:0}
+.panel{background:linear-gradient(#17171a,#0e0e10);border:1px solid #2c2c33;border-top:2px solid var(--r);border-radius:6px;padding:8px;overflow:auto}
+.panel h3{margin:0 0 8px;font-size:12px;letter-spacing:1px;color:var(--r2);text-transform:uppercase}
+#vp{position:relative;border:1px solid var(--r);border-radius:6px;background:#050506;min-height:0;box-shadow:0 0 16px #d4142a44}canvas{width:100%;height:100%;display:block;border-radius:6px}
+#hud{position:absolute;left:8px;top:8px;display:flex;gap:4px}#hud button{padding:4px 8px;font-size:12px}
+.row{display:flex;align-items:center;gap:6px;margin:5px 0}.row label{width:78px;color:var(--m)}.row input[type=range]{flex:1;accent-color:var(--r)}
+.tag{display:inline-block;font-size:10px;padding:1px 6px;border:1px solid var(--r);border-radius:8px;color:var(--r2)}
+.item{padding:5px 7px;border-radius:4px;cursor:pointer}.item.on{background:#4a0a12;border-left:3px solid var(--r2)}
+footer{padding:4px 10px;border-top:1px solid #2c2c33;color:var(--m);font-size:12px;display:flex;gap:16px}
+.warn{border:1px dashed var(--r);padding:6px;border-radius:4px;color:#ffb3ba;margin:6px 0}textarea{width:100%;height:70px;background:#09090a;color:var(--t);border:1px solid #3a3a42;border-radius:4px}
+</style></head><body>
+<header><div class="brand">3D<b>AI</b></div><nav id="nav"></nav></header>
+<main><section class="panel" id="L"></section><section id="vp"><canvas id="c"></canvas><div id="hud"></div></section><section class="panel" id="R"></section></main>
+<footer><span id="st">Ready</span><span id="gl"></span><span id="ct"></span></footer>
+<input type="file" id="f" accept=".glb" hidden>
+<script>
+"use strict";
+const WS=["Studio","Generate","Model","Materials","Animate","Render","Marketplace","Settings"];
+const S={ws:"Studio",objs:[],sel:-1,wire:false,spin:false,yaw:.6,pit:.25,dist:3,bg:[.03,.03,.035],name:"Untitled Project"};
+const $=id=>document.getElementById(id),cv=$("c"),gl=cv.getContext("webgl",{preserveDrawingBuffer:true,antialias:true});
+if(!gl){document.body.innerHTML="<h2 style='padding:20px'>WebGL not available. 3DAI needs WebGL 1.</h2>"}
+const U32=gl.getExtension("OES_element_index_uint");
+// ---------- math ----------
+const mm=(a,b)=>{const o=new Float32Array(16);for(let i=0;i<4;i++)for(let j=0;j<4;j++){let s=0;for(let k=0;k<4;k++)s+=a[k*4+j]*b[i*4+k];o[i*4+j]=s}return o};
+const persp=(f,a,n,fr)=>{const t=1/Math.tan(f/2);return new Float32Array([t/a,0,0,0,0,t,0,0,0,0,(fr+n)/(n-fr),-1,0,0,2*fr*n/(n-fr),0])};
+const rotY=a=>new Float32Array([Math.cos(a),0,-Math.sin(a),0,0,1,0,0,Math.sin(a),0,Math.cos(a),0,0,0,0,1]);
+const rotX=a=>new Float32Array([1,0,0,0,0,Math.cos(a),Math.sin(a),0,0,-Math.sin(a),Math.cos(a),0,0,0,0,1]);
+const trans=(x,y,z)=>new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,x,y,z,1]);
+const scl=s=>new Float32Array([s,0,0,0,0,s,0,0,0,0,s,0,0,0,0,1]);
+// ---------- GLB ----------
+function parseGLB(buf){const d=new DataView(buf);if(d.getUint32(0,true)!==0x46546C67)throw Error("Not a GLB file");
+ const jl=d.getUint32(12,true),js=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,20,jl)));
+ const bo=20+jl+8,acc=i=>{const a=js.accessors[i],v=js.bufferViews[a.bufferView],n={SCALAR:1,VEC2:2,VEC3:3,VEC4:4}[a.type],
+  C={5126:Float32Array,5125:Uint32Array,5123:Uint16Array,5121:Uint8Array}[a.componentType],off=bo+(v.byteOffset||0)+(a.byteOffset||0);
+  return{data:new C(buf.slice(off,off+a.count*n*C.BYTES_PER_ELEMENT)),n,norm:a.normalized,count:a.count}};
+ const p=js.meshes[0].primitives[0],P=acc(p.attributes.POSITION),N=p.attributes.NORMAL!=null?acc(p.attributes.NORMAL):null,
+  C=p.attributes.COLOR_0!=null?acc(p.attributes.COLOR_0):null,I=acc(p.indices);
+ let col=new Float32Array(P.count*3).fill(1);if(C){for(let i=0;i<P.count;i++)for(let k=0;k<3;k++){const v=C.data[i*C.n+k];col[i*3+k]=C.data.BYTES_PER_ELEMENT===1?v/255:v}}
+ return{pos:P.data,nrm:N?N.data:null,col,idx:I.data}}
+function sphere(){const pos=[],idx=[],R=24;for(let i=0;i<=R;i++)for(let j=0;j<=R;j++){const t=i/R*Math.PI,p=j/R*2*Math.PI;pos.push(Math.sin(t)*Math.cos(p)*.6,Math.cos(t)*.6,Math.sin(t)*Math.sin(p)*.6)}
+ for(let i=0;i<R;i++)for(let j=0;j<R;j++){const a=i*(R+1)+j,b=a+R+1;idx.push(a,b,a+1,b,b+1,a+1)}
+ return{pos:new Float32Array(pos),nrm:null,col:new Float32Array(pos.length).fill(1),idx:new Uint32Array(idx)}}
+function normals(pos,idx){const n=new Float32Array(pos.length);for(let t=0;t<idx.length;t+=3){const a=idx[t]*3,b=idx[t+1]*3,c=idx[t+2]*3,
+ ux=pos[b]-pos[a],uy=pos[b+1]-pos[a+1],uz=pos[b+2]-pos[a+2],vx=pos[c]-pos[a],vy=pos[c+1]-pos[a+1],vz=pos[c+2]-pos[a+2],
+ x=uy*vz-uz*vy,y=uz*vx-ux*vz,z=ux*vy-uy*vx;for(const q of[a,b,c]){n[q]+=x;n[q+1]+=y;n[q+2]+=z}}
+ for(let i=0;i<n.length;i+=3){const l=Math.hypot(n[i],n[i+1],n[i+2])||1;n[i]/=l;n[i+1]/=l;n[i+2]/=l}return n}
+const mk=(t,d)=>{const b=gl.createBuffer();gl.bindBuffer(t,b);gl.bufferData(t,d,gl.STATIC_DRAW);return b};
+function addObj(name,m){let lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9];for(let i=0;i<m.pos.length;i+=3)for(let k=0;k<3;k++){lo[k]=Math.min(lo[k],m.pos[i+k]);hi[k]=Math.max(hi[k],m.pos[i+k])}
+ const c=lo.map((v,k)=>(v+hi[k])/2),sz=Math.max(hi[0]-lo[0],hi[1]-lo[1],hi[2]-lo[2])||1,nrm=m.nrm||normals(m.pos,m.idx);
+ S.objs.push({name,m,c,sz,tris:m.idx.length/3,verts:m.pos.length/3,bp:mk(gl.ARRAY_BUFFER,m.pos),bn:mk(gl.ARRAY_BUFFER,nrm),bc:mk(gl.ARRAY_BUFFER,m.col),bi:mk(gl.ELEMENT_ARRAY_BUFFER,m.idx),bw:null,
+  px:0,py:0,pz:0,ry:0,s:1,mat:{base:[1,1,1],met:.5,rough:.35,glow:.35},vis:true});S.sel=S.objs.length-1;ui()}
+// ---------- shader ----------
+const prog=(()=>{const mkS=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(o));return o};
+ const p=gl.createProgram();gl.attachShader(p,mkS(gl.VERTEX_SHADER,`attribute vec3 p,n,c;uniform mat4 M,V;varying vec3 vn,vc,vp;void main(){vec4 w=M*vec4(p,1.);vn=mat3(M)*n;vc=c;vp=w.xyz;gl_Position=V*w;}`));
+ gl.attachShader(p,mkS(gl.FRAGMENT_SHADER,`precision mediump float;varying vec3 vn,vc,vp;uniform vec3 base,eye;uniform float met,rough,glow,flat_;
+ void main(){vec3 n=normalize(vn),v=normalize(eye-vp),l=normalize(vec3(.5,.9,.6));float d=max(dot(n,l),0.),r=pow(1.-max(dot(n,v),0.),3.);
+ vec3 al=base*vc;vec3 sky=mix(vec3(.04,.04,.05),vec3(.55,.55,.6),n.y*.5+.5);vec3 h=normalize(l+v);float sp=pow(max(dot(n,h),0.),mix(8.,160.,1.-rough))*(1.-rough*.7);
+ vec3 col=al*(1.-met)*(.15+d*.9)+mix(vec3(.04),al,met)*(sky*(.6+.8*(1.-rough))+sp)+vec3(.9,.05,.1)*r*glow;
+ if(flat_>.5)col=vec3(1.,.25,.3);gl_FragColor=vec4(pow(col,vec3(.4545)),1.);}`));
+ gl.linkProgram(p);return p})();
+const loc=n=>gl.getUniformLocation(prog,n);
+function draw(){const w=cv.clientWidth*devicePixelRatio|0,h=cv.clientHeight*devicePixelRatio|0;if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
+ gl.viewport(0,0,w,h);gl.clearColor(...S.bg,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.useProgram(prog);
+ if(S.spin)S.yaw+=.01;const cy=Math.cos(S.pit),eye=[S.dist*Math.sin(S.yaw)*cy,S.dist*Math.sin(S.pit),S.dist*Math.cos(S.yaw)*cy];
+ const view=mm(persp(.8,w/h,.05,100),mm(trans(0,0,-S.dist),mm(rotX(S.pit),rotY(-S.yaw))));
+ gl.uniformMatrix4fv(loc("V"),false,view);gl.uniform3f(loc("eye"),...eye);
+ S.objs.forEach((o,i)=>{if(!o.vis)return;const k=1/o.sz*o.s,M=mm(trans(o.px,o.py,o.pz),mm(rotY(o.ry),mm(scl(k),trans(-o.c[0],-o.c[1],-o.c[2]))));
+  gl.uniformMatrix4fv(loc("M"),false,M);gl.uniform3f(loc("base"),...o.mat.base);gl.uniform1f(loc("met"),o.mat.met);gl.uniform1f(loc("rough"),o.mat.rough);gl.uniform1f(loc("glow"),o.mat.glow);
+  for(const[a,b]of[["p",o.bp],["n",o.bn],["c",o.bc]]){const l=gl.getAttribLocation(prog,a);gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,3,gl.FLOAT,false,0,0)}
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,o.bi);gl.uniform1f(loc("flat_"),0);gl.drawElements(gl.TRIANGLES,o.m.idx.length,gl.UNSIGNED_INT,0);
+  if(S.wire&&S.ws==="Model"&&i===S.sel){if(!o.bw){const s=Math.max(1,Math.ceil(o.tris/150000)),L=[];for(let t=0;t<o.m.idx.length;t+=3*s){const a=o.m.idx[t],b=o.m.idx[t+1],c=o.m.idx[t+2];L.push(a,b,b,c,c,a)}o.bw=mk(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array(L));o.wn=L.length}
+   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,o.bw);gl.uniform1f(loc("flat_"),1);gl.drawElements(gl.LINES,o.wn,gl.UNSIGNED_INT,0)}});
+ requestAnimationFrame(draw)}
+// orbit
+let drag=null;cv.onpointerdown=e=>{drag=[e.clientX,e.clientY];cv.setPointerCapture(e.pointerId)};cv.onpointerup=()=>drag=null;
+cv.onpointermove=e=>{if(!drag)return;S.yaw-=(e.clientX-drag[0])*.008;S.pit=Math.max(-1.4,Math.min(1.4,S.pit+(e.clientY-drag[1])*.008));drag=[e.clientX,e.clientY]};
+cv.onwheel=e=>{e.preventDefault();S.dist=Math.max(.8,Math.min(12,S.dist*(1+e.deltaY*.001)))};
+// ---------- UI ----------
+const row=(l,id,min,max,step,val)=>`<div class="row"><label>${l}</label><input type=range id=${id} min=${min} max=${max} step=${step} value=${val}><span id=${id}v></span></div>`;
+function bind(id,fn){const e=$(id);if(!e)return;const f=()=>{fn(+e.value);$(id+"v").textContent=(+e.value).toFixed(2)};e.oninput=f;f()}
+const cur=()=>S.objs[S.sel];
+const PLAN=t=>`<div class="warn"><span class="tag">PLANNED</span> ${t} is not implemented yet. Nothing on this tab pretends otherwise.</div>`;
+function hier(){return`<h3>Scene</h3>`+(S.objs.map((o,i)=>`<div class="item ${i===S.sel?"on":""}" onclick="S.sel=${i};ui()">${o.vis?"●":"○"} ${o.name}</div>`).join("")||"<i>No objects. Import a GLB.</i>")}
+const P={
+Studio:{L:()=>`<h3>Project</h3><div class=row><label>Name</label><input value="${S.name}" onchange="S.name=this.value" style="flex:1;background:#09090a;color:#fff;border:1px solid #3a3a42"></div><button onclick="$('f').click()">Import GLB…</button> <button onclick="saveProj()">Save project</button><hr>${hier()}`,
+ R:()=>{const o=cur();return`<h3>Inspector</h3>`+(o?`<b>${o.name}</b><br>${o.verts.toLocaleString()} verts · ${o.tris.toLocaleString()} tris<br><br>${row("Pos X","px",-2,2,.01,o.px)}${row("Pos Y","py",-2,2,.01,o.py)}${row("Pos Z","pz",-2,2,.01,o.pz)}${row("Rot Y","ry",-3.15,3.15,.01,o.ry)}${row("Scale","sc",.2,2,.01,o.s)}<button onclick="cur().vis=!cur().vis;ui()">Toggle visibility</button> <button onclick="S.objs.splice(S.sel,1);S.sel=S.objs.length-1;ui()">Delete</button>`:"<i>Nothing selected</i>")},
+ B:o=>{bind("px",v=>o.px=v);bind("py",v=>o.py=v);bind("pz",v=>o.pz=v);bind("ry",v=>o.ry=v);bind("sc",v=>o.s=v)}},
+Generate:{L:()=>`<h3>AI Generation</h3><span class=tag>No provider connected</span><textarea placeholder="Prompt…"></textarea><textarea placeholder="Negative prompt…" style="height:40px"></textarea><div class=row><button onclick="demo()">Run DEMO job</button></div>`,
+ R:()=>`<h3>Jobs</h3><div id=jobs><i>No jobs.</i></div>${PLAN("Real text/image-to-3D (needs a GPU worker + licensed model, roadmap M3)")}`},
+Model:{L:()=>`<h3>Tools</h3><div class=row><button id=bw onclick="S.wire=!S.wire;this.classList.toggle('on')">Wireframe</button></div><button onclick="$('f').click()">Import GLB…</button><hr>${hier()}`,
+ R:()=>`<h3>Mesh</h3>${cur()?`${cur().verts.toLocaleString()} verts<br>${cur().tris.toLocaleString()} tris`:""}${PLAN("Sculpt, retopology, remesh, subdivision, vertex/edge/face edit (roadmap M5)")}`},
+Materials:{L:()=>`<h3>Library</h3>${[["Gloss black",[1,1,1],.6,.2],["Chrome",[.85,.85,.9],1,.08],["Crimson paint",[.9,.05,.08],.3,.25],["Brushed steel",[.7,.7,.72],1,.45]].map((m,i)=>`<div class=item onclick="preset(${i})">${m[0]}</div>`).join("")}<hr>${hier()}`,
+ R:()=>{const o=cur();return`<h3>PBR</h3>`+(o?`${row("Metallic","me",0,1,.01,o.mat.met)}${row("Roughness","ro",.02,1,.01,o.mat.rough)}${row("Rim glow","gw",0,1,.01,o.mat.glow)}<div class=row><label>Tint</label><input type=color id=tn value="#ffffff"></div>`:"<i>Select an object</i>")+PLAN("Texture maps, UV inspection, node editor, AI texture generation")},
+ B:o=>{bind("me",v=>o.mat.met=v);bind("ro",v=>o.mat.rough=v);bind("gw",v=>o.mat.glow=v);$("tn").oninput=e=>{const h=e.target.value;o.mat.base=[1,3,5].map(i=>parseInt(h.substr(i,2),16)/255)}}},
+Animate:{L:()=>`<h3>Playback</h3><button id=sp onclick="S.spin=!S.spin;this.classList.toggle('on')">Turntable preview</button><div class=row><span class=tag>Real</span> viewport turntable only</div>`,R:()=>`<h3>Timeline</h3>${PLAN("Keyframes, rigging, bones, curves, animation export")}`},
+Render:{L:()=>`<h3>Output</h3><div class=row><label>Size</label><select id=rs><option>1280x720<option>1920x1080<option>1024x1024</select></div><div class=row><label>Background</label><input type=color id=bgc value="#08080a"></div><button onclick="shot()">Render PNG</button>`,
+ R:()=>`<h3>Render</h3><span class=tag>Real</span> Viewport capture to PNG.${PLAN("Ray-traced/path-traced render, HDRI, shadows, animation frames, render queue")}`,B:()=>{$("bgc").oninput=e=>{const h=e.target.value;S.bg=[1,3,5].map(i=>parseInt(h.substr(i,2),16)/255)}}},
+Marketplace:{L:()=>`<h3>Categories</h3><div class=item>Vehicles</div><div class=item>Characters</div><div class=item>Props</div><div class=item>Materials</div>`,R:()=>`<h3>Store</h3>${PLAN("Marketplace. No catalog, accounts or payments exist yet, so there are no buy/download buttons")}`},
+Settings:{L:()=>`<h3>Compatibility</h3><div id=info></div>`,R:()=>`<h3>Status</h3>${PLAN("AI provider, local/remote inference, Blender/Unreal integration, storage, plugins")}<div class=warn>Windows 7/8: untested. This web build needs a browser with WebGL 1 + OES_element_index_uint.</div>`,
+ B:()=>{const d=gl.getExtension("WEBGL_debug_renderer_info");$("info").innerHTML=`WebGL: ${gl.getParameter(gl.VERSION)}<br>GPU: ${d?gl.getParameter(d.UNMASKED_RENDERER_WEBGL):"hidden"}<br>32-bit indices: ${U32?"yes":"NO"}<br>Max texture: ${gl.getParameter(gl.MAX_TEXTURE_SIZE)}<br>UA: ${navigator.userAgent}`}}};
+function ui(){const p=P[S.ws];$("L").innerHTML=p.L();$("R").innerHTML=p.R();p.B&&p.B(cur());
+ $("nav").innerHTML=WS.map(w=>`<button class="${w===S.ws?"on":""}" onclick="S.ws='${w}';ui()">${w}</button>`).join("");
+ $("ct").textContent=S.objs.reduce((a,o)=>a+o.tris,0).toLocaleString()+" tris";if(S.wire&&$("bw"))$("bw").classList.add("on");if(S.spin&&$("sp"))$("sp").classList.add("on")}
+window.preset=i=>{const m=[[[1,1,1],.6,.2],[[.85,.85,.9],1,.08],[[.9,.05,.08],.3,.25],[[.7,.7,.72],1,.45]][i],o=cur();if(!o)return;o.mat.base=m[0];o.mat.met=m[1];o.mat.rough=m[2];ui()};
+window.demo=()=>{$("jobs").innerHTML=`<div class=warn><b>DEMO — NOT AI GENERATION</b><br>Added a placeholder sphere.</div>`;addObj("DEMO sphere (not AI)",sphere())};
+window.shot=()=>{const[w,h]=$("rs").value.split("x").map(Number),o=[cv.clientWidth,cv.clientHeight];cv.style.width=w/devicePixelRatio+"px";cv.style.height=h/devicePixelRatio+"px";
+ requestAnimationFrame(()=>requestAnimationFrame(()=>{cv.toBlob(b=>{const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=S.name+".png";a.click();cv.style.width=cv.style.height="";$("st").textContent="Rendered "+cv.width+"x"+cv.height+" PNG"})}))};
+window.saveProj=()=>{const j={app:"3DAI",version:1,name:S.name,objects:S.objs.map(o=>({name:o.name,tris:o.tris,px:o.px,py:o.py,pz:o.pz,ry:o.ry,s:o.s,mat:o.mat,vis:o.vis}))};
+ const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(j,null,1)],{type:"application/json"}));a.download=S.name+".3dai.json";a.click()};
+$("f").onchange=async e=>{const f=e.target.files[0];if(!f)return;$("st").textContent="Loading "+f.name+"…";try{addObj(f.name.replace(/\.glb$/i,""),parseGLB(await f.arrayBuffer()));$("st").textContent="Loaded "+f.name}catch(x){$("st").textContent="Import failed: "+x.message}};
+document.body.ondragover=e=>e.preventDefault();document.body.ondrop=e=>{e.preventDefault();$("f").files=e.dataTransfer.files;$("f").onchange({target:$("f")})};
+if(!U32)$("st").textContent="WARNING: 32-bit indices unsupported; large meshes will fail";
+$("gl").textContent="Project data is local only";ui();draw();
+</script></body></html>

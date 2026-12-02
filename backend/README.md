@@ -1,0 +1,1 @@
+Development API starter. Run `pip install -r requirements.txt` then `uvicorn app.main:app --reload --port 8000`. Current projects/jobs are in-memory and asset storage is local; replace with PostgreSQL, durable object storage, authentication, ownership checks and a real queue before production. Demo job does not perform AI generation.

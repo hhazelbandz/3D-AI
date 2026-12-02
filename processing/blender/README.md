@@ -1,0 +1,1 @@
+Use Blender Python in isolated background processes for mesh inspection, previews, transform/unit normalization, missing texture checks and exports. Pin Blender versions per worker. Do not assume newest Blender runs on Windows 7/8; modern remote Linux workers are preferred. Never execute arbitrary user scripts.

@@ -1,0 +1,1 @@
+Workers consume queued jobs, resolve an adapter, validate input, run models in isolation, normalize and validate outputs, then persist assets. Default is remote GPU workers on a supported environment. Local inference is optional and capability-gated. Never run inference inside FastAPI request handlers.
