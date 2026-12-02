@@ -96,10 +96,10 @@ const P={
 Studio:{L:()=>`<h3>Project</h3><div class=row><label>Name</label><input value="${S.name}" onchange="S.name=this.value" style="flex:1;background:#09090a;color:#fff;border:1px solid #3a3a42"></div><button onclick="$('f').click()">Import model…</button> <button onclick="saveProj()">Save project</button><hr>${hier()}`,
  R:()=>{const o=cur();return`<h3>Inspector</h3>`+(o?`<b>${o.name}</b><br>${o.verts.toLocaleString()} verts · ${o.tris.toLocaleString()} tris<br><br>${row("Pos X","px",-2,2,.01,o.px)}${row("Pos Y","py",-2,2,.01,o.py)}${row("Pos Z","pz",-2,2,.01,o.pz)}${row("Rot Y","ry",-3.15,3.15,.01,o.ry)}${row("Scale","sc",.2,2,.01,o.s)}<button onclick="cur().vis=!cur().vis;ui()">Toggle visibility</button> <button onclick="S.objs.splice(S.sel,1);S.sel=S.objs.length-1;ui()">Delete</button><hr><b>Export</b><br><button onclick="xp('glb')">GLB</button> <button onclick="xp('obj')">OBJ</button> <button onclick="xp('stl')">STL</button>`:"<i>Nothing selected</i>")},
  B:o=>{bind("px",v=>o.px=v);bind("py",v=>o.py=v);bind("pz",v=>o.pz=v);bind("ry",v=>o.ry=v);bind("sc",v=>o.s=v)}},
-Generate:{L:()=>`<h3>AI Generation</h3><span class=tag>No provider connected</span><textarea placeholder="Prompt…"></textarea><textarea placeholder="Negative prompt…" style="height:40px"></textarea><div class=row><button onclick="demo()">Run DEMO job</button></div>`,
- R:()=>`<h3>Jobs</h3><div id=jobs><i>No jobs.</i></div>${PLAN("Real text/image-to-3D (needs a GPU worker + licensed model, roadmap M3)")}`},
+Generate:{L:()=>`<h3>Image to 3D</h3><div class=row><label>Mode</label><select id=gm onchange="gmode()"><option value=relief>Relief (offline)<option value=ai>AI worker (WiFi/LAN)</select></div><input type=file id=gf accept=".png,.jpg,.jpeg,.webp" onchange="pickImg(event)"><div id=gi></div><div id=gr1><div class=row><label>Detail</label><select id=gr><option value=64>Low<option value=128 selected>Medium<option value=256>High<option value=512>Ultra</select></div><div class=row><label>Depth</label><input type=range id=gd min=5 max=100 value=35></div><div class=row><label>Cut bg</label><input type=checkbox id=gb checked>&nbsp;remove white/clear</div></div><div id=ga style="display:none"><div class=row><label>Worker</label><input id=gu placeholder="http://192.168.1.5:8000/generate" value="${(()=>{try{return localStorage.getItem("3dai_gu")||""}catch(e){return ""}})()}" style="flex:1;min-width:0;background:#09090a;color:#fff;border:1px solid #3a3a42"></div><div class=row><label>Topology</label><select id=gt><option value=std>Standard<option value=low>Low poly</select></div><div class=row><label>Pose</label><select id=gp><option value=none>None<option value=a>A-pose<option value=t>T-pose</select></div></div><button onclick="genImg()">Generate 3D</button>`,
+ R:()=>`<h3>Jobs</h3><div id=jobs><i>Choose an image.</i></div>${PLAN("AI image-to-3D, AI texturing, auto-rig, multi-view need a GPU worker (roadmap M3)")}`},
 Model:{L:()=>`<h3>Tools</h3><div class=row><button id=bw onclick="S.wire=!S.wire;this.classList.toggle('on')">Wireframe</button></div><button onclick="$('f').click()">Import model…</button><hr>${hier()}`,
- R:()=>`<h3>Mesh</h3>${cur()?`${cur().verts.toLocaleString()} verts<br>${cur().tris.toLocaleString()} tris`:""}${cur()?`<hr><div class=row><label>Detail</label><select id=dr><option value=32>Very low<option value=64>Low<option value=128 selected>Medium<option value=256>High</select></div><button onclick="reduce()">Reduce polygons (new copy)</button>`:""}${PLAN("Sculpt, subdivision, quad retopology, vertex/edge/face edit (roadmap M5)")}`},
+ R:()=>`<h3>Mesh</h3>${cur()?`${cur().verts.toLocaleString()} verts<br>${cur().tris.toLocaleString()} tris`:""}${cur()?`<hr><div class=row><label>Detail</label><select id=dr><option value=32>Very low<option value=64>Low<option value=128 selected>Medium<option value=256>High</select></div><button onclick="reduce()">Reduce polygons (new copy)</button><hr><button onclick="chk3d()">Check watertight (3D print)</button><div id=chkr></div>`:""}${PLAN("Sculpt, subdivision, quad retopology, vertex/edge/face edit (roadmap M5)")}`},
 Materials:{L:()=>`<h3>Library</h3>${[["Gloss black",[1,1,1],.6,.2],["Chrome",[.85,.85,.9],1,.08],["Crimson paint",[.9,.05,.08],.3,.25],["Brushed steel",[.7,.7,.72],1,.45]].map((m,i)=>`<div class=item onclick="preset(${i})">${m[0]}</div>`).join("")}<hr>${hier()}`,
  R:()=>{const o=cur();return`<h3>PBR</h3>`+(o?`${row("Metallic","me",0,1,.01,o.mat.met)}${row("Roughness","ro",.02,1,.01,o.mat.rough)}${row("Rim glow","gw",0,1,.01,o.mat.glow)}<div class=row><label>Tint</label><input type=color id=tn value="#ffffff"></div>`:"<i>Select an object</i>")+PLAN("Texture maps, UV inspection, node editor, AI texture generation")},
  B:o=>{bind("me",v=>o.mat.met=v);bind("ro",v=>o.mat.rough=v);bind("gw",v=>o.mat.glow=v);$("tn").oninput=e=>{const h=e.target.value;o.mat.base=[1,3,5].map(i=>parseInt(h.substr(i,2),16)/255)}}},
@@ -122,7 +122,7 @@ $("f").onchange=async e=>{const f=e.target.files[0];if(!f)return;$("st").textCon
 document.body.ondragover=e=>e.preventDefault();document.body.ondrop=e=>{e.preventDefault();$("f").files=e.dataTransfer.files;$("f").onchange({target:$("f")})};
 if(!U32)$("st").textContent="WARNING: 32-bit indices unsupported; large meshes will fail";
 $("gl").textContent="Project data is local only";if("serviceWorker" in navigator&&/^https?:/.test(location.protocol))navigator.serviceWorker.register("sw.js").catch(()=>{});
-const APP_V="0.4.0";
+const APP_V="0.5.0";
 function netui(){const t=navigator.onLine?"Online":"Offline";if($("net"))$("net").textContent=t+" · v"+APP_V;if($("nets"))$("nets").textContent=t}
 window.addEventListener("online",netui);window.addEventListener("offline",netui);
 window.chk=async()=>{const r=$("upr"),u=$("uu").value.trim();try{localStorage.setItem("3dai_uu",u)}catch(e){}
@@ -194,6 +194,43 @@ window.xp=t=>{const o=cur();if(!o)return;const b=t==="glb"?new Blob([toGLB(o.m)]
  const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=o.name+"."+t;a.click();$("st").textContent="Exported "+o.name+"."+t+" (original mesh, no transforms/textures)"};
 window.reduce=()=>{const o=cur();if(!o)return;$("st").textContent="Reducing...";setTimeout(()=>{const m=decimate(o,+$("dr").value);addObj(o.name+" (reduced)",m);$("st").textContent="Reduced "+o.tris.toLocaleString()+" to "+(m.idx.length/3).toLocaleString()+" tris"},30)};
 //ENDLOADERS
+//IMG
+function reliefMesh(D,W,H,dep,cut){const N=W*H,P=new Float32Array(N*6),C=new Float32Array(N*6),mx=Math.max(W,H)-1,I=[];
+ for(let j=0;j<H;j++)for(let i=0;i<W;i++){const s=((H-1-j)*W+i)*4,r=D[s]/255,g=D[s+1]/255,b=D[s+2]/255,a=D[s+3]/255,l=(.299*r+.587*g+.114*b)*a;
+  const h=cut?((a<.5||Math.min(r,g,b)>.94)?0:.35+.65*l):l,k=j*W+i,z=.04+dep*h;
+  P.set([i/mx,j/mx,z],k*3);P.set([i/mx,j/mx,0],(N+k)*3);C.set([r,g,b],k*3);C.set([r*.6,g*.6,b*.6],(N+k)*3)}
+ const T=(i,j)=>j*W+i,B=(i,j)=>N+j*W+i;
+ for(let j=0;j<H-1;j++)for(let i=0;i<W-1;i++){const a=T(i,j),b=T(i+1,j),c=T(i+1,j+1),d=T(i,j+1),A=B(i,j),Bb=B(i+1,j),Cc=B(i+1,j+1),Dd=B(i,j+1);I.push(a,b,c,a,c,d,A,Cc,Bb,A,Dd,Cc)}
+ for(let i=0;i<W-1;i++){let a=T(i,0),b=T(i+1,0),A=B(i,0),Bb=B(i+1,0);I.push(A,Bb,b,A,b,a);a=T(i,H-1);b=T(i+1,H-1);A=B(i,H-1);Bb=B(i+1,H-1);I.push(A,b,Bb,A,a,b)}
+ for(let j=0;j<H-1;j++){let p=T(0,j),q=T(0,j+1),P0=B(0,j),Q=B(0,j+1);I.push(P0,q,Q,P0,p,q);p=T(W-1,j);q=T(W-1,j+1);P0=B(W-1,j);Q=B(W-1,j+1);I.push(P0,Q,q,P0,q,p)}
+ return{pos:P,nrm:null,col:C,idx:new Uint32Array(I)}}
+function chkMesh(m,sz){const{pos,idx}=m,q=sz*1e-5,K=new Map,R=new Int32Array(pos.length/3);let n=0;
+ for(let i=0;i<R.length;i++){const k=Math.round(pos[i*3]/q)+","+Math.round(pos[i*3+1]/q)+","+Math.round(pos[i*3+2]/q);let v=K.get(k);if(v===undefined){v=n++;K.set(k,v)}R[i]=v}
+ const E=new Map,add=(a,b)=>{if(a===b)return;const k=a<b?a*n+b:b*n+a;E.set(k,(E.get(k)||0)+1)};
+ for(let t=0;t<idx.length;t+=3){add(R[idx[t]],R[idx[t+1]]);add(R[idx[t+1]],R[idx[t+2]]);add(R[idx[t+2]],R[idx[t]])}
+ let open=0,nm=0;E.forEach(c=>{if(c===1)open++;else if(c>2)nm++});return{open,nm}}
+let imgBmp=null,imgFile=null;
+window.gmode=()=>{const a=$("gm").value==="ai";$("gr1").style.display=a?"none":"";$("ga").style.display=a?"":"none"};
+window.pickImg=async e=>{const f=e.target.files[0],j=$("jobs");if(!f)return;
+ if(f.size>20*1048576){j.innerHTML="<div class=warn>Image is over 20 MB.</div>";return}
+ if(!/^image\/(png|jpeg|webp)$/.test(f.type)){j.innerHTML="<div class=warn>Use PNG, JPG or WebP.</div>";return}
+ imgBmp=await createImageBitmap(f);imgFile=f;const w=Math.min(imgBmp.width,imgBmp.height);
+ $("gi").innerHTML='<img src="'+URL.createObjectURL(f)+'" style="max-width:100%;max-height:120px;margin:6px 0;display:block">'+imgBmp.width+"x"+imgBmp.height;
+ j.innerHTML=w<1024?"<div class=warn>Tip: 1024 px or larger on the short side gives cleaner results.</div>":"<i>Image ready.</i>"};
+window.genImg=async()=>{const j=$("jobs");if(!imgBmp){j.innerHTML="<div class=warn>Choose an image first.</div>";return}
+ const nm=imgFile.name.replace(/\.[^.]+$/,"");
+ try{if($("gm").value==="relief"){j.textContent="Building...";await new Promise(r=>setTimeout(r,30));
+   const sc=Math.min(1,+$("gr").value/Math.max(imgBmp.width,imgBmp.height)),W=Math.max(2,Math.round(imgBmp.width*sc)),H=Math.max(2,Math.round(imgBmp.height*sc)),cv=document.createElement("canvas");cv.width=W;cv.height=H;
+   const g=cv.getContext("2d");g.drawImage(imgBmp,0,0,W,H);const m=reliefMesh(g.getImageData(0,0,W,H).data,W,H,+$("gd").value/100*.5,$("gb").checked);
+   addObj(nm+" relief",m);j.innerHTML="<div class=tag>Relief built: "+(m.idx.length/3).toLocaleString()+" tris, solid base, image colors. This is a depth relief, not full AI 3D.</div>"}
+  else{const u=$("gu").value.trim();try{localStorage.setItem("3dai_gu",u)}catch(x){}if(!/^https?:\/\//.test(u)){j.innerHTML="<div class=warn>Enter your worker URL (http://...).</div>";return}
+   if(!navigator.onLine){j.innerHTML="<div class=warn>No network. Reach your worker over WiFi/LAN first.</div>";return}
+   j.textContent="Waiting for worker (can take minutes)...";const fd=new FormData();fd.append("image",imgFile);fd.append("topology",$("gt").value);fd.append("pose",$("gp").value);
+   const r=await fetch(u,{method:"POST",body:fd});if(!r.ok)throw Error("Worker replied "+r.status);addObj(nm+" (AI)",parseGLB(await r.arrayBuffer()));
+   if($("gt").value==="low"){const o=cur();addObj(o.name+" low",decimate(o,64))}j.innerHTML="<div class=tag>Worker result imported.</div>"}}
+ catch(x){j.innerHTML="<div class=warn>Failed: "+x.message+"</div>"}};
+window.chk3d=()=>{const o=cur();if(!o)return;$("st").textContent="Checking...";setTimeout(()=>{const r=chkMesh(o.m,o.sz),t=r.open||r.nm?"Not watertight: "+r.open+" open edges, "+r.nm+" non-manifold edges (fix before 3D printing)":"Watertight: OK for 3D printing";$("st").textContent=t;if($("chkr"))$("chkr").textContent=t},30)};
+//ENDIMG
 netui();
 ui();draw();
 </script></body></html>
