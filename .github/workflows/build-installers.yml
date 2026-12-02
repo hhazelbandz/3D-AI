@@ -1,0 +1,62 @@
+name: Build installers
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "18" }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install pillow
+      - run: python tools/make_icons.py desktop
+      - run: New-Item -ItemType Directory -Force apps/desktop_electron/app | Out-Null; Copy-Item apps/web_studio/index.html apps/desktop_electron/app/index.html
+        shell: pwsh
+      - run: npm install
+        working-directory: apps/desktop_electron
+      - run: npm run dist
+        working-directory: apps/desktop_electron
+      - uses: actions/upload-artifact@v4
+        with:
+          name: 3DAI-Windows-Installer
+          path: apps/desktop_electron/dist/*.exe
+  android:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "18" }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install pillow
+      - run: mkdir -p apps/android_app/www && cp apps/web_studio/index.html apps/android_app/www/index.html
+      - run: npm install && npx cap add android && npx cap sync android
+        working-directory: apps/android_app
+      - run: python tools/make_icons.py android
+      - run: chmod +x gradlew && ./gradlew assembleDebug
+        working-directory: apps/android_app/android
+      - run: cp apps/android_app/android/app/build/outputs/apk/debug/app-debug.apk 3DAI-Studio-android.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: 3DAI-Android-APK
+          path: 3DAI-Studio-android.apk
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, android]
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: out }
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            out/**/*.exe
+            out/**/*.apk
