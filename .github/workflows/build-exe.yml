@@ -1,0 +1,92 @@
+name: Build Windows EXE
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  exe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "18"
+      - name: Find the studio HTML
+        shell: bash
+        run: |
+          SRC=""
+          for f in apps/web_studio/index.html 3DAI_Studio.html index.html; do
+            if [ -f "$f" ]; then SRC="$f"; break; fi
+          done
+          if [ -z "$SRC" ]; then
+            echo "::error::No studio HTML found. Put 3DAI_Studio.html at apps/web_studio/index.html"
+            find . -maxdepth 3 -not -path './.git/*' | head -60
+            exit 1
+          fi
+          echo "Using $SRC"
+          mkdir -p shell/app shell/build
+          cp "$SRC" shell/app/index.html
+          if [ -f apps/desktop_electron/build/icon.ico ]; then cp apps/desktop_electron/build/icon.ico shell/build/icon.ico; fi
+      - name: Write Electron shell
+        shell: bash
+        run: |
+          cd shell
+          cat > package.json <<'EOF2'
+          {
+            "name": "3dai-studio",
+            "productName": "3DAI Studio",
+            "version": "0.4.0",
+            "description": "3DAI Studio offline 3D studio",
+            "main": "main.js",
+            "author": "3DAI",
+            "devDependencies": { "electron": "22.3.27", "electron-builder": "24.13.3" },
+            "build": {
+              "appId": "com.threedai.studio",
+              "productName": "3DAI Studio",
+              "files": ["main.js", "app/**/*"],
+              "directories": { "output": "dist", "buildResources": "build" },
+              "win": { "target": ["nsis"] },
+              "nsis": {
+                "oneClick": false,
+                "allowToChangeInstallationDirectory": true,
+                "createDesktopShortcut": true,
+                "createStartMenuShortcut": true,
+                "artifactName": "3DAI-Studio-Setup-${version}-${arch}.${ext}"
+              }
+            }
+          }
+          EOF2
+          cat > main.js <<'EOF2'
+          const { app, BrowserWindow, Menu } = require("electron");
+          const path = require("path");
+          if (process.env.THREEDAI_SAFE === "1") app.disableHardwareAcceleration();
+          function create() {
+            const w = new BrowserWindow({ width: 1400, height: 860, minWidth: 900, minHeight: 600,
+              backgroundColor: "#0b0b0d", title: "3DAI Studio",
+              webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } });
+            Menu.setApplicationMenu(null);
+            w.loadFile(path.join(__dirname, "app", "index.html"));
+          }
+          app.whenReady().then(create);
+          app.on("window-all-closed", () => app.quit());
+          EOF2
+          if [ -f build/icon.ico ]; then
+            node -e "const fs=require('fs');const p=JSON.parse(fs.readFileSync('package.json'));p.build.win.icon='build/icon.ico';fs.writeFileSync('package.json',JSON.stringify(p,null,2))"
+          fi
+          node -e "JSON.parse(require('fs').readFileSync('package.json'));console.log('package.json OK')"
+      - name: Install and build
+        shell: bash
+        working-directory: shell
+        run: |
+          npm install --no-audit --no-fund
+          npx electron-builder --win nsis --x64 --ia32 --publish never
+      - name: List result
+        shell: bash
+        run: ls -la shell/dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: 3DAI-Windows-EXE
+          path: shell/dist/*.exe
+          if-no-files-found: error
